@@ -89,7 +89,7 @@ func handle(client_id: int, msg: Dictionary) -> void:
 				naval = null
 				_seat_of.clear()
 				broadcast_room()
-		"place", "shuffle", "ready", "move", "fire":
+		"place", "shuffle", "ready", "move", "turn", "fire":
 			if in_game() and _seat_of.has(client_id):
 				_handle_action(client_id, _seat_of[client_id], msg)
 
@@ -160,6 +160,8 @@ func _handle_action(client_id: int, seat: int, msg: Dictionary) -> void:
 			accepted = _set_ready(seat)
 		"move":
 			accepted = _finish_action(naval.move(seat, ship, Protocol.int_of(msg, "step", 0)))
+		"turn":
+			accepted = _finish_action(naval.turn(seat, ship, Protocol.int_of(msg, "turn", 0)))
 		"fire":
 			accepted = _finish_action(naval.fire(seat, x, y))
 	if not accepted:
@@ -180,10 +182,13 @@ func _set_ready(seat: int) -> bool:
 
 func _play_for(seat: int) -> void:
 	var choice := Bot.choose(naval.view_for(seat), _rng)
-	if choice.kind == "move":
-		_finish_action(naval.move(seat, choice.ship, choice.step))
-	else:
-		_finish_action(naval.fire(seat, choice.x, choice.y))
+	match choice.kind:
+		"move":
+			_finish_action(naval.move(seat, choice.ship, choice.step))
+		"turn":
+			_finish_action(naval.turn(seat, choice.ship, choice.turn))
+		_:
+			_finish_action(naval.fire(seat, choice.x, choice.y))
 
 
 func _finish_action(event: Dictionary) -> bool:
@@ -207,8 +212,8 @@ func _broadcast_match(event: Dictionary) -> void:
 func _send_match(client_id: int, event: Dictionary) -> void:
 	var seat: int = _seat_of[client_id]
 	var visible := event
-	if event.type == "moved" and naval.seats[event.seat].team != naval.seats[seat].team:
-		# L'adversaire sait qu'un navire a bougé, mais ni lequel ni où.
+	if event.type in ["moved", "turned"] and naval.seats[event.seat].team != naval.seats[seat].team:
+		# L'adversaire sait qu'un navire a bougé, mais ni lequel, ni où, ni comment.
 		visible = {"type": "moved", "seat": event.seat}
 	_send.call(client_id, {
 		"t": "match", "event": visible, "view": naval.view_for(seat),

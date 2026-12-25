@@ -3,7 +3,7 @@ extends RefCounted
 ## Constantes et outils partagés par le client et le serveur.
 ## Les messages sont des dictionnaires JSON avec un champ "t" (type).
 
-const VERSION := 1
+const VERSION := 2
 const DEFAULT_PORT := 7777
 const MAX_MESSAGE_BYTES := 4096
 const MAX_NAME_LENGTH := 16

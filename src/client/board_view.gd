@@ -184,23 +184,26 @@ func refresh(view: Dictionary, selected: int) -> void:
 
 func _sync_ship(ship: Dictionary, enemy: bool, view: Dictionary) -> void:
 	var target := _ship_position(ship, enemy)
-	var turn := 0.0 if ship.dir == 0 else PI / 2
+	var heading: float = ship.dir * PI / 2
 	if not _ships.has(ship.id):
 		var node := ShipFactory.build(ship.len, seat_color(view, ship.seat))
 		add_child(node)
 		node.position = target
-		node.rotation.y = turn
+		node.rotation.y = heading
 		_ships[ship.id] = {"node": node, "phase": ship.id * 1.3, "sunk": false, "key": ""}
 	var entry: Dictionary = _ships[ship.id]
 	var ship_node: Node3D = entry.node
-	ship_node.rotation.y = turn
-	if ship_node.position.distance_to(target) > 0.3:
+	var turning := absf(angle_difference(ship_node.rotation.y, heading)) > 0.01
+	if turning or ship_node.position.distance_to(target) > 0.3:
 		if view.phase == NavalMatch.Phase.PLACING:
 			ship_node.position = target
+			ship_node.rotation.y = heading
 		else:
 			var tween := ship_node.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			tween.tween_property(ship_node, "position:x", target.x, 1.1)
 			tween.parallel().tween_property(ship_node, "position:z", target.z, 1.1)
+			var final_angle := ship_node.rotation.y + angle_difference(ship_node.rotation.y, heading)
+			tween.parallel().tween_property(ship_node, "rotation:y", final_angle, 1.1)
 	var key := str(ship.hits)
 	if entry.key == key:
 		return
@@ -214,9 +217,8 @@ func _sync_ship(ship: Dictionary, enemy: bool, view: Dictionary) -> void:
 			continue
 		var damage: Node3D = Effects.smoke(1.2) if entry.sunk else Effects.fire()
 		damage.set_meta("damage", true)
-		# L'index 0 est à la poupe si horizontal, à la proue si vertical.
 		var along: float = i - (ship.len - 1) * 0.5
-		damage.position = Vector3(along if ship.dir == 0 else -along, 0.42, 0)
+		damage.position = Vector3(along, 0.42, 0)
 		ship_node.add_child(damage)
 
 
@@ -238,7 +240,7 @@ func show_ghost(ship: Dictionary, valid := true) -> void:
 
 func _tile(parent: Node3D, at: Vector3, dir: int, length: int, color: Color) -> void:
 	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(length - 0.08, 0.92) if dir == 0 else Vector2(0.92, length - 0.08)
+	mesh.size = Vector2(length - 0.08, 0.92) if dir % 2 == 0 else Vector2(0.92, length - 0.08)
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = _flat_material(color)

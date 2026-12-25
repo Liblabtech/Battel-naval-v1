@@ -36,11 +36,11 @@ func _run() -> void:
 		if played == 6:
 			game._link._local.rooms.values()[0].bot_delay = 2.0
 			for ship: Dictionary in view.ships:
-				if ship.seat == view.seat and NavalMatch.can_move(ship, 1, view.ships, view.grid):
+				if ship.seat == view.seat and (NavalMatch.can_turn(ship, 1, view.ships, view.grid) or NavalMatch.can_turn(ship, -1, view.ships, view.grid)):
 					_click(false, Vector2i(ship.x, ship.y))
 					if game._selected != ship.id:
 						printerr("ERREUR : le clic n'a pas choisi le navire")
-					game._preview_step(1)
+					game._preview_turn(1 if NavalMatch.can_turn(ship, 1, view.ships, view.grid) else -1)
 					break
 			await _wait(1.0)
 			_save("bouger")

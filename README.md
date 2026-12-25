@@ -5,13 +5,13 @@ Bataille navale 3D multijoueur où **les navires bougent**. Jeu pour Windows, Li
 ![Menu](docs/menu.png)
 ![Partie en 2 contre 2](docs/partie.png)
 
-> Prototype (0.1.0) : jouable, mais les règles et l'équilibrage vont encore changer.
+> Prototype (0.2.0) : jouable, mais les règles et l'équilibrage vont encore changer.
 
 ## Règles
 
 - Deux équipes s'affrontent, en 2 contre 2 ou 3 contre 3 (1 contre 1 possible). Les équipiers partagent la même mer et voient les navires les uns des autres.
 - Les équipes jouent en alternance, un joueur à la fois. À son tour, on fait **une seule** action :
-  - **bouger** : avancer ou reculer un de ses navires de 1 ou 2 cases, dans son axe ;
+  - **bouger** un de ses navires : avancer ou reculer de 1 ou 2 cases, ou tourner d'un quart de tour autour de son centre (les cases d'arrivée doivent être libres) ;
   - **tirer** sur une case de la mer ennemie.
 - Les avaries suivent le navire. Un navire touché peut fuir, un navire coulé reste sur place et bloque le passage.
 - Quand un ennemi bouge, on sait qu'il a bougé, mais pas quel navire ni où.

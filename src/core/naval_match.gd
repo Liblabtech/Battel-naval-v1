@@ -4,7 +4,8 @@ extends RefCounted
 ## une instance ; les joueurs ne reçoivent que `view_for()`.
 ##
 ## Chaque équipe partage une mer carrée. À son tour, un joueur fait UNE action :
-## avancer ou reculer un de ses navires de 1 ou 2 cases, ou tirer sur une case.
+## avancer ou reculer un navire de 1 ou 2 cases, le faire tourner d'un quart de
+## tour, ou tirer sur une case.
 
 enum Phase { PLACING, PLAYING, OVER }
 
@@ -21,8 +22,9 @@ var grid: int
 var phase := Phase.PLACING
 ## Sièges : {name, team, bot, ready}. L'index est l'identifiant du joueur.
 var seats: Array[Dictionary] = []
-## Navires : {id, seat, team, len, x, y, dir, hits}. (x, y) est la case d'index
-## minimal ; dir vaut 0 (horizontal, proue vers +x) ou 1 (vertical, proue vers -y).
+## Navires : {id, seat, team, len, x, y, dir, hits}. (x, y) est la case de
+## la poupe. dir est le cap en quarts de tour vers la gauche : 0 = est (+x),
+## 1 = nord (-y), 2 = ouest, 3 = sud. hits va de la poupe à la proue.
 var ships: Array[Dictionary] = []
 ## Impacts reçus par la mer de chaque équipe : Vector2i -> {r, t}.
 var marks: Array[Dictionary] = [{}, {}]
@@ -62,11 +64,12 @@ func _init(size: int, players: Array, rng_seed := -1) -> void:
 
 ## Vecteur « en avant » d'un navire.
 static func forward(dir: int) -> Vector2i:
-	return Vector2i(1, 0) if dir == 0 else Vector2i(0, -1)
+	return [Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN][dir]
 
 
+## Cases occupées, de la poupe à la proue.
 static func cells_at(x: int, y: int, dir: int, length: int) -> Array[Vector2i]:
-	var axis := Vector2i(1, 0) if dir == 0 else Vector2i(0, 1)
+	var axis := forward(dir)
 	var cells: Array[Vector2i] = []
 	for i in length:
 		cells.append(Vector2i(x, y) + axis * i)
@@ -103,10 +106,30 @@ static func can_move(ship: Dictionary, step: int, fleet: Array, size: int) -> bo
 	return true
 
 
+## Copie du navire après un quart de tour autour de sa case centrale
+## (1 = vers la gauche, -1 = vers la droite).
+static func turned(ship: Dictionary, turn_by: int) -> Dictionary:
+	var result := ship.duplicate(true)
+	var middle: int = ship.len / 2
+	result.dir = posmod(ship.dir + turn_by, 4)
+	var stern := Vector2i(ship.x, ship.y) + (forward(ship.dir) - forward(result.dir)) * middle
+	result.x = stern.x
+	result.y = stern.y
+	return result
+
+
+## Seules les cases d'arrivée doivent être libres.
+static func can_turn(ship: Dictionary, turn_by: int, fleet: Array, size: int) -> bool:
+	if absi(turn_by) != 1 or is_sunk(ship):
+		return false
+	var after := turned(ship, turn_by)
+	return is_free(cells_at(after.x, after.y, after.dir, after.len), fleet, ship.id, size)
+
+
 # --- Placement -------------------------------------------------------------
 
 func place_ship(seat: int, ship_id: int, x: int, y: int, dir: int) -> bool:
-	if phase != Phase.PLACING or seats[seat].ready or dir < 0 or dir > 1:
+	if phase != Phase.PLACING or seats[seat].ready or dir < 0 or dir > 3:
 		return false
 	var ship := _own_ship(seat, ship_id)
 	if ship.is_empty():
@@ -159,6 +182,20 @@ func move(seat: int, ship_id: int, step: int) -> Dictionary:
 	ship.y += delta.y
 	_advance_turn()
 	return {"type": "moved", "seat": seat, "ship": ship_id, "step": step}
+
+
+func turn(seat: int, ship_id: int, turn_by: int) -> Dictionary:
+	if phase != Phase.PLAYING or seat != turn_seat:
+		return {}
+	var ship := _own_ship(seat, ship_id)
+	if ship.is_empty() or not can_turn(ship, turn_by, team_ships(ship.team), grid):
+		return {}
+	var after := turned(ship, turn_by)
+	ship.x = after.x
+	ship.y = after.y
+	ship.dir = after.dir
+	_advance_turn()
+	return {"type": "turned", "seat": seat, "ship": ship_id, "turn": turn_by}
 
 
 func fire(seat: int, x: int, y: int) -> Dictionary:
@@ -287,7 +324,7 @@ func _place_seat(seat: int) -> bool:
 	for ship: Dictionary in own:
 		var placed := false
 		for attempt in 200:
-			var dir := _rng.randi_range(0, 1)
+			var dir := _rng.randi_range(0, 3)
 			var x := _rng.randi_range(0, grid - 1)
 			var y := _rng.randi_range(0, grid - 1)
 			if is_free(cells_at(x, y, dir, ship.len), team_ships(ship.team), ship.id, grid):
