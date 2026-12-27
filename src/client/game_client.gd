@@ -47,6 +47,8 @@ func _ready() -> void:
 	_hud.rotate_pressed.connect(_rotate_selected)
 	_hud.step_pressed.connect(_move_selected)
 	_hud.step_hovered.connect(_preview_step)
+	_hud.turn_pressed.connect(_turn_selected)
+	_hud.turn_hovered.connect(_preview_turn)
 	_hud.quit_pressed.connect(_quit_match)
 	_hud.again_pressed.connect(func() -> void: _link.send({"t": "back_to_room"}))
 	_go_to_menu()
@@ -175,24 +177,35 @@ func _rotate_selected() -> void:
 	if ship.is_empty() or _view.phase != NavalMatch.Phase.PLACING:
 		return
 	var middle := NavalMatch.cells_at(ship.x, ship.y, ship.dir, ship.len)[ship.len / 2]
-	var spot := _centered(ship, middle, 1 - ship.dir)
-	_link.send({"t": "place", "ship": ship.id, "x": spot.x, "y": spot.y, "dir": 1 - ship.dir})
+	var dir := posmod(ship.dir - 1, 4)
+	var spot := _centered(ship, middle, dir)
+	_link.send({"t": "place", "ship": ship.id, "x": spot.x, "y": spot.y, "dir": dir})
 
 
-## Case d'ancrage pour que le navire soit centré sur `cell` sans sortir de la grille.
+## Case de la poupe pour que le navire soit centré sur `cell` sans sortir de la grille.
 func _centered(ship: Dictionary, cell: Vector2i, dir: int) -> Vector2i:
-	var spot := cell
-	var room: int = _view.grid - ship.len
-	if dir == 0:
-		spot.x = clampi(cell.x - ship.len / 2, 0, room)
-	else:
-		spot.y = clampi(cell.y - ship.len / 2, 0, room)
-	return spot
+	var ahead := NavalMatch.forward(dir)
+	var reach: Vector2i = ahead * (ship.len - 1)
+	var last := Vector2i.ONE * (int(_view.grid) - 1)
+	return (cell - ahead * (ship.len / 2)).clamp((-reach).max(Vector2i.ZERO), last - reach.max(Vector2i.ZERO))
 
 
 func _move_selected(step: int) -> void:
 	if _selected >= 0 and not _busy:
 		_link.send({"t": "move", "ship": _selected, "step": step})
+
+
+func _turn_selected(turn_by: int) -> void:
+	if _selected >= 0 and not _busy:
+		_link.send({"t": "turn", "ship": _selected, "turn": turn_by})
+
+
+func _preview_turn(turn_by: int) -> void:
+	var ship := _selected_ship()
+	if ship.is_empty() or not NavalMatch.can_turn(ship, turn_by, _view.ships, _view.grid):
+		_board.show_ghost({})
+		return
+	_board.show_ghost(NavalMatch.turned(ship, turn_by))
 
 
 func _preview_step(step: int) -> void:

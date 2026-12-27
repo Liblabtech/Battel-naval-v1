@@ -6,7 +6,7 @@ extends RefCounted
 const FLEE_CHANCE := 0.35
 
 
-## Renvoie {kind: "move", ship, step} ou {kind: "fire", x, y}.
+## Renvoie {kind: "move", ship, step}, {kind: "turn", ship, turn} ou {kind: "fire", x, y}.
 static func choose(view: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	if rng.randf() < FLEE_CHANCE:
 		var escape := _escape(view, rng)
@@ -27,10 +27,15 @@ static func _escape(view: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 		for cell in NavalMatch.cells_at(ship.x, ship.y, ship.dir, ship.len):
 			if cell not in recent:
 				continue
-			var steps := [-2, -1, 1, 2].filter(func(step: int) -> bool:
-				return NavalMatch.can_move(ship, step, view.ships, view.grid))
-			if not steps.is_empty():
-				return {"kind": "move", "ship": ship.id, "step": steps[rng.randi() % steps.size()]}
+			var options: Array[Dictionary] = []
+			for step: int in [-2, -1, 1, 2]:
+				if NavalMatch.can_move(ship, step, view.ships, view.grid):
+					options.append({"kind": "move", "ship": ship.id, "step": step})
+			for turn_by: int in [-1, 1]:
+				if NavalMatch.can_turn(ship, turn_by, view.ships, view.grid):
+					options.append({"kind": "turn", "ship": ship.id, "turn": turn_by})
+			if not options.is_empty():
+				return options[rng.randi() % options.size()]
 	return {}
 
 

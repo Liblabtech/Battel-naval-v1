@@ -4,6 +4,9 @@ extends Control
 
 signal step_pressed(step: int)
 signal step_hovered(step: int)
+## 1 = à gauche, -1 = à droite.
+signal turn_pressed(turn_by: int)
+signal turn_hovered(turn_by: int)
 signal shuffle_pressed
 signal rotate_pressed
 signal ready_pressed
@@ -20,6 +23,7 @@ var _log := RichTextLabel.new()
 var _hint := UiKit.label("", 17, UiKit.MUTED)
 var _actions := UiKit.row()
 var _steps := {}
+var _turns := {}
 var _bottom := PanelContainer.new()
 var _placing := UiKit.column()
 var _moving := GridContainer.new()
@@ -76,13 +80,21 @@ func _ready() -> void:
 		group.size_flags_horizontal = SIZE_EXPAND_FILL
 	_moving.columns = 2
 	_actions.add_child(_placing)
-	for option: Array in [[-2, "Reculer de 2"], [-1, "Reculer de 1"], [1, "Avancer de 1"], [2, "Avancer de 2"]]:
+	for option: Array in [[1, "Avancer de 1"], [2, "Avancer de 2"], [-1, "Reculer de 1"], [-2, "Reculer de 2"]]:
 		var step: int = option[0]
 		var node := UiKit.button(option[1], step_pressed.emit.bind(step), true)
 		node.mouse_entered.connect(step_hovered.emit.bind(step))
 		node.mouse_exited.connect(step_hovered.emit.bind(0))
 		node.size_flags_horizontal = SIZE_EXPAND_FILL
 		_steps[step] = node
+		_moving.add_child(node)
+	for option: Array in [[1, "Tourner à gauche"], [-1, "Tourner à droite"]]:
+		var turn_by: int = option[0]
+		var node := UiKit.button(option[1], turn_pressed.emit.bind(turn_by), true)
+		node.mouse_entered.connect(turn_hovered.emit.bind(turn_by))
+		node.mouse_exited.connect(turn_hovered.emit.bind(0))
+		node.size_flags_horizontal = SIZE_EXPAND_FILL
+		_turns[turn_by] = node
 		_moving.add_child(node)
 	_actions.add_child(_moving)
 
@@ -162,6 +174,8 @@ func refresh(view: Dictionary, selected: Dictionary, seconds: float, is_host: bo
 	_moving.visible = my_turn and not selected.is_empty()
 	for step: int in _steps:
 		_steps[step].disabled = selected.is_empty() or not NavalMatch.can_move(selected, step, view.ships, view.grid)
+	for turn_by: int in _turns:
+		_turns[turn_by].disabled = selected.is_empty() or not NavalMatch.can_turn(selected, turn_by, view.ships, view.grid)
 	if placing and not ready:
 		_hint.text = "Clique sur un de tes navires, puis sur la case où le poser."
 	elif my_turn and selected.is_empty():
@@ -198,6 +212,8 @@ func log_event(event: Dictionary, view: Dictionary) -> void:
 				text = "%s tire en %s : %s" % [who, cell, RESULT_TEXT[event.result]]
 		"moved":
 			text = "%s déplace un navire" % who
+		"turned":
+			text = "%s fait tourner un navire" % who
 		"left":
 			text = "%s a pris la relève" % who
 	if text != "":
